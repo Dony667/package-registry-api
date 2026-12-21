@@ -1,0 +1,12 @@
+# сборка
+/bin/
+/server
+*.exe
+*.test
+*.out
+# секреты и локальные настройки
+.env
+*.local
+# IDE
+.idea/
+.vscode/
