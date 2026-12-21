@@ -1,0 +1,29 @@
+# Запуск базы и сервиса: docker compose up --build
+# Пароль берётся из .env (см. .env.example), в репозитории его нет.
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: registry
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?задайте DB_PASSWORD в .env}
+      POSTGRES_DB: registry
+    ports:
+      - "5432:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U registry"]
+      interval: 3s
+      retries: 20
+    volumes:
+      - dbdata:/var/lib/postgresql/data
+  app:
+    build: .
+    environment:
+      DATABASE_URL: postgres://registry:${DB_PASSWORD}@db:5432/registry?sslmode=disable
+      PORT: "8080"
+    ports:
+      - "8080:8080"
+    depends_on:
+      db:
+        condition: service_healthy
+volumes:
+  dbdata:
