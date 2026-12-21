@@ -1,0 +1,220 @@
+openapi: 3.0.3
+info:
+  title: Package Registry API
+  version: 1.0.0
+  description: Реестр программных пакетов, их версий и зависимостей (билет №36).
+servers:
+  - url: http://localhost:8080
+tags:
+  - name: Packages
+  - name: Versions
+  - name: Dependencies
+paths:
+  /api/packages:
+    get:
+      tags: [Packages]
+      summary: Список пакетов (поиск и страницы)
+      parameters:
+        - {name: search, in: query, schema: {type: string}, description: Часть имени пакета}
+        - {name: page, in: query, schema: {type: integer, minimum: 1, default: 1}}
+        - {name: pageSize, in: query, schema: {type: integer, minimum: 1, maximum: 100, default: 20}}
+      responses:
+        '200': {description: Список пакетов, content: {application/json: {schema: {$ref: '#/components/schemas/PackageList'}}}}
+        '400': {$ref: '#/components/responses/BadRequest'}
+    post:
+      tags: [Packages]
+      summary: Создать пакет
+      requestBody: {required: true, content: {application/json: {schema: {$ref: '#/components/schemas/PackageRequest'}}}}
+      responses:
+        '201':
+          description: Пакет создан
+          headers: {Location: {schema: {type: string}}}
+          content: {application/json: {schema: {$ref: '#/components/schemas/Package'}}}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '409': {$ref: '#/components/responses/Conflict'}
+  /api/packages/{id}:
+    parameters: [{$ref: '#/components/parameters/Id'}]
+    get:
+      tags: [Packages]
+      summary: Получить пакет
+      responses:
+        '200': {description: Пакет, content: {application/json: {schema: {$ref: '#/components/schemas/Package'}}}}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '404': {$ref: '#/components/responses/NotFound'}
+    put:
+      tags: [Packages]
+      summary: Изменить пакет
+      requestBody: {required: true, content: {application/json: {schema: {$ref: '#/components/schemas/PackageRequest'}}}}
+      responses:
+        '200': {description: Пакет изменён, content: {application/json: {schema: {$ref: '#/components/schemas/Package'}}}}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '409': {$ref: '#/components/responses/Conflict'}
+    delete:
+      tags: [Packages]
+      summary: Удалить пакет (нельзя, если от него зависят другие пакеты)
+      responses:
+        '204': {description: Удалён}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '409': {$ref: '#/components/responses/Conflict'}
+  /api/packages/{id}/versions:
+    parameters: [{$ref: '#/components/parameters/Id'}]
+    get:
+      tags: [Versions]
+      summary: Версии пакета
+      responses:
+        '200': {description: Версии, content: {application/json: {schema: {type: array, items: {$ref: '#/components/schemas/Version'}}}}}
+        '404': {$ref: '#/components/responses/NotFound'}
+    post:
+      tags: [Versions]
+      summary: Опубликовать версию (semver)
+      requestBody: {required: true, content: {application/json: {schema: {$ref: '#/components/schemas/VersionRequest'}}}}
+      responses:
+        '201':
+          description: Версия опубликована
+          headers: {Location: {schema: {type: string}}}
+          content: {application/json: {schema: {$ref: '#/components/schemas/Version'}}}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '409': {$ref: '#/components/responses/Conflict'}
+  /api/packages/{id}/versions/{version}:
+    parameters: [{$ref: '#/components/parameters/Id'}, {$ref: '#/components/parameters/Version'}]
+    get:
+      tags: [Versions]
+      summary: Получить версию
+      responses:
+        '200': {description: Версия, content: {application/json: {schema: {$ref: '#/components/schemas/Version'}}}}
+        '404': {$ref: '#/components/responses/NotFound'}
+    patch:
+      tags: [Versions]
+      summary: Отозвать версию или вернуть её (yanked)
+      requestBody: {required: true, content: {application/json: {schema: {$ref: '#/components/schemas/YankRequest'}}}}
+      responses:
+        '200': {description: Версия изменена, content: {application/json: {schema: {$ref: '#/components/schemas/Version'}}}}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '404': {$ref: '#/components/responses/NotFound'}
+    delete:
+      tags: [Versions]
+      summary: Удалить версию вместе с её зависимостями
+      responses:
+        '204': {description: Удалена}
+        '404': {$ref: '#/components/responses/NotFound'}
+  /api/packages/{id}/versions/{version}/dependencies:
+    parameters: [{$ref: '#/components/parameters/Id'}, {$ref: '#/components/parameters/Version'}]
+    get:
+      tags: [Dependencies]
+      summary: Зависимости версии
+      responses:
+        '200': {description: Зависимости, content: {application/json: {schema: {type: array, items: {$ref: '#/components/schemas/Dependency'}}}}}
+        '404': {$ref: '#/components/responses/NotFound'}
+    post:
+      tags: [Dependencies]
+      summary: Добавить зависимость (цикл запрещён)
+      requestBody: {required: true, content: {application/json: {schema: {$ref: '#/components/schemas/DependencyRequest'}}}}
+      responses:
+        '201':
+          description: Зависимость добавлена
+          headers: {Location: {schema: {type: string}}}
+          content: {application/json: {schema: {$ref: '#/components/schemas/Dependency'}}}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '409': {$ref: '#/components/responses/Conflict'}
+  /api/packages/{id}/versions/{version}/dependencies/{depId}:
+    parameters:
+      - {$ref: '#/components/parameters/Id'}
+      - {$ref: '#/components/parameters/Version'}
+      - {name: depId, in: path, required: true, schema: {type: integer, format: int64}}
+    delete:
+      tags: [Dependencies]
+      summary: Удалить зависимость
+      responses:
+        '204': {description: Удалена}
+        '404': {$ref: '#/components/responses/NotFound'}
+  /api/packages/{id}/versions/{version}/dependencies/tree:
+    parameters: [{$ref: '#/components/parameters/Id'}, {$ref: '#/components/parameters/Version'}]
+    get:
+      tags: [Dependencies]
+      summary: Дерево зависимостей версии
+      description: Для каждой зависимости выбирается наибольшая не отозванная версия, подходящая под диапазон.
+      responses:
+        '200': {description: Дерево, content: {application/json: {schema: {$ref: '#/components/schemas/TreeNode'}}}}
+        '404': {$ref: '#/components/responses/NotFound'}
+components:
+  parameters:
+    Id: {name: id, in: path, required: true, schema: {type: integer, format: int64}, description: Идентификатор пакета}
+    Version: {name: version, in: path, required: true, schema: {type: string, example: 1.0.0}}
+  responses:
+    BadRequest: {description: Некорректный запрос, content: {application/problem+json: {schema: {$ref: '#/components/schemas/Problem'}}}}
+    NotFound: {description: Не найдено, content: {application/problem+json: {schema: {$ref: '#/components/schemas/Problem'}}}}
+    Conflict: {description: Конфликт (дубликат, цикл, пакет используется), content: {application/problem+json: {schema: {$ref: '#/components/schemas/Problem'}}}}
+  schemas:
+    Problem:
+      type: object
+      properties:
+        status: {type: integer}
+        title: {type: string}
+        detail: {type: string}
+        errors: {type: object, additionalProperties: {type: string}}
+    PackageRequest:
+      type: object
+      required: [name]
+      properties:
+        name: {type: string, example: left-pad, description: 'Строчные латинские буквы, цифры, . _ -'}
+        description: {type: string, example: Дополняет строку слева}
+        license: {type: string, example: MIT}
+    Package:
+      type: object
+      properties:
+        id: {type: integer, format: int64}
+        name: {type: string}
+        description: {type: string}
+        license: {type: string}
+        createdAt: {type: string, format: date-time}
+    PackageList:
+      type: object
+      properties:
+        items: {type: array, items: {$ref: '#/components/schemas/Package'}}
+        total: {type: integer}
+        page: {type: integer}
+        pageSize: {type: integer}
+    VersionRequest:
+      type: object
+      required: [version]
+      properties:
+        version: {type: string, example: 1.0.0}
+    YankRequest:
+      type: object
+      required: [yanked]
+      properties:
+        yanked: {type: boolean}
+    Version:
+      type: object
+      properties:
+        id: {type: integer, format: int64}
+        packageId: {type: integer, format: int64}
+        version: {type: string}
+        yanked: {type: boolean}
+        publishedAt: {type: string, format: date-time}
+    DependencyRequest:
+      type: object
+      required: [dependsOnPackageId]
+      properties:
+        dependsOnPackageId: {type: integer, format: int64}
+        versionRange: {type: string, example: '>=1.0.0', description: 'Пусто или *, 1.2.3, >=1.0.0, <2.0.0, ^1.2.0, ~1.2.0'}
+    Dependency:
+      type: object
+      properties:
+        id: {type: integer, format: int64}
+        dependsOnPackageId: {type: integer, format: int64}
+        dependsOnPackageName: {type: string}
+        versionRange: {type: string}
+    TreeNode:
+      type: object
+      properties:
+        packageId: {type: integer, format: int64}
+        package: {type: string}
+        version: {type: string, description: Пусто, если подходящая версия не найдена}
+        range: {type: string}
+        unresolved: {type: boolean}
+        dependencies: {type: array, items: {$ref: '#/components/schemas/TreeNode'}}
